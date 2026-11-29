@@ -19,29 +19,7 @@ function path_gui
 	setappdata(h_axes, "course_idx", 1);
   
 	draw_course(h_axes);
-	
-	% Inputs for grid size and obstacle density
-	%uicontrol("Style", "text", "Position" ,[20 ,540 ,120 ,20] ,"String","Grid Size :","HorizontalAlignment","left") ;
-	%gridSizeEdit = uicontrol("Style","edit","Position" ,[150 ,540 ,80 ,20] ,"String","16") ;
-	%uicontrol("Style", "text", "Position", [20 ,500 ,120 ,20], "String", "Obstacle Density(0 -1):" , "HorizontalAlignment", "left") ;
-	%obstacleDensityEdit = uicontrol("Style","edit","Position" ,[150 ,500 ,80 ,20] ,"String","0.2");
-	% Start /End coordinate inputs
-	%uicontrol("Style","text","Position" ,[20 ,420 ,120 ,20] ,"String","Start(x,y):","HorizontalAlignment","left");
-	%startPointEdit = uicontrol("Style","edit","Position" ,[150 ,420 ,80 ,20] ,"String","1 ,1") ;
-	%uicontrol("Style","text","Position" ,[20 ,380 ,120 ,20] ,"String","End(x,y):","HorizontalAlignment","left") ;
-	%endPointEdit = uicontrol("Style","edit","Position" ,[150 ,380 ,80 ,20] ,"String","16 ,16");
-	% Buttons and dropdown
-	
-	%{
-	uicontrol("Style","pushbutton","Position" ,[20 ,460 ,120 ,30] ,"String","Generate Map","Callback", @(s , e) generateMap( gridSizeEdit , obstacleDensityEdit , hAxes ));
-	uicontrol("Style","pushbutton","Position" ,[20 ,340 ,120 ,30] ,"String","Plot Start /End","Callback", @(s , e) plotStartEnd( startPointEdit , endPointEdit , hAxes ) ) ;
-	uicontrol("Style","pushbutton","Position" ,[20 ,300 ,120 ,30] ,"String","Find Path","Callback", @(s , e) findPath( startPointEdit , endPointEdit , hAxes ) ) ;
-	uicontrol("Style","text","Position" ,[20 ,260 ,120 ,20] ,"String","Select Path :","HorizontalAlignment","left") ;
-	pathDropdown = uicontrol("Style","popupmenu","Position" ,[150 ,260 ,120 ,22] ,"String" ,{"Select path"} ,"Callback", @(s , e) highlightSelectedPath( hAxes ) ) ;
-	setappdata( hAxes ,"pathDropdown", pathDropdown ) ;
-	uicontrol("Style","pushbutton","Position" ,[20 ,220 ,150 ,30] ,"String","Generate	Alternative Path",	"Callback", @(s , e) findAlternativePath( startPointEdit , endPointEdit , hAxes ) ) ;
-	uicontrol("Style","pushbutton","Position" ,[20 ,180 ,150 ,30] ,"String","Start Simulation","Callback", @(s , e) simulateDronePath(startPointEdit, endPointEdit, hAxes));
-	%}
+
 end
 
 function draw_course(h_axes)
@@ -133,9 +111,14 @@ function update_grid(h_axes)
 	course_ = getappdata(h_axes, "course");
 	distance_grid = getappdata(h_axes, "distance_grid");
 	steps = getappdata(h_axes, "steps");
-
-	% Add obstacle.
+    current_course = getappdata(h_axes, "current_course");
+    
+    % random obstacle course, different from the current
 	course_id = randi(3);
+	while ~isempty(current_course) && course_id == current_course
+		course_id = randi(3);
+	end
+
 	if course_id == 1
 		course_ = course_obstacle_1;
 	elseif course_id == 2
@@ -143,6 +126,9 @@ function update_grid(h_axes)
 	else
 		course_ = course_obstacle_3;
 	end
+
+
+	setappdata(h_axes, "current_course", course_id);
 
 	% Get current location in path.
 	index = -1;
@@ -155,18 +141,25 @@ function update_grid(h_axes)
 	if index > 0
 		% Check if the route is still valid.
 		valid = true;
-		for i=index:(length(steps))
+		for i=index:size(steps, 1)
 			if course_(steps(i, 1), steps(i, 2)) == 1
 				valid = false;
 				break;
 			end
 		end
-		if ~valid
-			fprintf("Route invalidated, recalculating.");
-			distance_grid = pathfind(course_, agent, goal);
-			steps = trace_distance_grid(distance_grid, goal);
-		end
-	end
+		
+	    if course_(agent(1), agent(2)) == 1
+            fprintf("Error: Obstacle spawned on agent position.\n");
+            steps = [];
+            distance_grid = inf(size(course_));
+        elseif ~valid
+            fprintf("Route invalidated, recalculating.\n");
+            distance_grid = pathfind(course_, agent, goal);
+            steps = trace_distance_grid(distance_grid, goal);
+        else
+            fprintf("Obstacle added, but current route remains valid. No replanning needed.\n");
+        end
+    end
 
 	setappdata(h_axes, "course", course_);
 	setappdata(h_axes, "distance_grid", distance_grid);
